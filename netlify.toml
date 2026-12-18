@@ -9,6 +9,8 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["pg"]
+  included_files = ["lib/**"]
 
 # API primeiro; depois o fallback da SPA.
 [[redirects]]
