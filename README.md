@@ -25,7 +25,7 @@ npm test           # suíte completa (node:test, sem rede)
 
 | Variável | Uso |
 |---|---|
-| `DATABASE_URL` | Neon Postgres. Se definida, é a persistência (obrigatória na Netlify). |
+| `DATABASE_URL` | Neon Postgres. Se definida, é a persistência (obrigatória na Netlify). Cole só a connection string `postgresql://...`, sem `psql`, aspas ou espaços; o servidor também sanitiza esses formatos comuns sem logar o valor. |
 | `DATA_FILE` | Arquivo JSON local quando não há `DATABASE_URL` (padrão `./data.json`). |
 | `PORT` | Porta do servidor local (padrão `3000`). |
 | `DEFAULT_CAPACITY_ADDRESSES` | Capacidade de endereços padrão da empresa p/ ocupação (padrão `1000`; ajustável por empresa no cadastro ou `PATCH /api/company`). |
@@ -82,7 +82,7 @@ Autenticação por cookie `armazem_session` (HttpOnly, SameSite=Lax, 7 dias).
 ### Auth e usuários
 | Rota | Quem | Descrição |
 |---|---|---|
-| `GET /api/health` | público | `{ok, status, storage, version, time}` |
+| `GET /api/health` | público | Faz ping real no banco (`SELECT 1` no Postgres). Sucesso: 200 `{ok:true,database:"ok",storage,...}`. Falha: 503 `{ok:false,database:"error",code:"database_unavailable"}` sem segredo. |
 | `POST /api/auth/register` | público | `{companyName,name,email,password,capacityAddresses?}` → `201 {user,company,recoveryCodes[8]}` + sessão |
 | `POST /api/auth/login` | público | `{email,password}` → `{user,company}` + sessão |
 | `POST /api/auth/logout` | sessão | encerra a sessão |
