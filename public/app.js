@@ -175,9 +175,9 @@ function renderAuth() {
   $("#app").innerHTML = `
   <div class="auth-wrap"><div class="auth">
     <section>
-      <div class="brand-mark"><div class="logo" aria-hidden="true">📦</div>
-        <div><b>Armazém 3D Sistema</b><small>Controle visual do seu armazém</small></div></div>
-      <h1 style="margin-top:24px">Seu armazém inteiro,<br><span style="color:var(--amber2)">em uma tela só.</span></h1>
+      <div class="brand-mark"><div class="logo" aria-hidden="true">▦</div>
+        <div class="brand-hud"><div class="t1">SCADA <span>3D</span> · ARMAZÉM</div><div class="t2">Armazém 3D Sistema · dados reais da sua empresa</div></div></div>
+      <h1 style="margin-top:24px">Seu armazém inteiro,<br><span style="color:#4da3ff">em uma tela só.</span></h1>
       <p class="muted" style="margin-top:12px;max-width:52ch">Sinótico 3D das prateleiras, indicadores, checklists de equipamentos e anomalias com cronômetro de aceite — para gestor e equipe, no celular ou no computador.</p>
       <div class="hero-feats">
         <div class="feat"><span class="ic" aria-hidden="true">🧭</span><div><b>Sinótico 3D</b><span>Toque numa caixa e veja código, lote, quantidade, peso e endereço.</span></div></div>
@@ -296,14 +296,23 @@ const TABS = [
 function render() {
   if (!S.user) { Stage.stop(); renderAuth(); return; }
   const companyName = pick(S.company || {}, ["name", "nome"], "Minha empresa");
+  const hudCapacity = Stage.rows * Stage.bays * Stage.levels;
+  const hudOccupancy = hudCapacity ? Math.round(Math.min(100, S.materials.length / hudCapacity * 100)) : 0;
+  const hudEqActive = S.equipment.filter((e) => !/inativ|manuten|parado|quebrad/.test(String(eqp.status(e)).toLowerCase())).length;
   $("#app").innerHTML = `
   <header class="topbar"><div class="topbar-in">
-    <div class="logo" aria-hidden="true">📦</div>
-    <div class="company grow">${esc(companyName)}<small>${esc(S.user.name || "")} · ${esc(roleLabel(role()))}</small></div>
+    <div class="logo" aria-hidden="true">▦</div>
+    <div class="brand-hud grow"><div class="t1">SCADA <span>3D</span> · ARMAZÉM</div><div class="t2"><b>${esc(companyName)}</b> · ${esc(S.user.name || "")} · ${esc(roleLabel(role()))}</div></div>
     <span class="pill ok" id="sync-pill" title="Atualização automática a cada 5 segundos"><span class="dot"></span> Ao vivo</span>
     <button class="icon-btn" id="btn-notif" aria-label="Notificações">🔔<span class="badge" id="notif-badge" ${unreadCount() ? "" : "hidden"}>${unreadCount()}</span></button>
     <button class="icon-btn" id="btn-account" aria-label="Minha conta">👤</button>
   </div></header>
+  <section class="hud-kpis" aria-label="Indicadores principais">
+    <div class="hud-kpi blue"><div class="lbl">Materiais</div><div class="val" id="hud-kpi-materials">${fmtN(S.materials.length)}</div></div>
+    <div class="hud-kpi"><div class="lbl">Ocupação</div><div class="val" id="hud-kpi-occupancy">${hudOccupancy}<small>%</small></div></div>
+    <div class="hud-kpi ok"><div class="lbl">Equipamentos ativos</div><div class="val" id="hud-kpi-equipment">${fmtN(hudEqActive)}<small>/${fmtN(S.equipment.length)}</small></div></div>
+    <div class="hud-kpi ${openAnomalies() ? "bad" : "ok"}" id="hud-kpi-anomalies-card"><div class="lbl">Anomalias abertas</div><div class="val" id="hud-kpi-anomalies">${fmtN(openAnomalies())}</div></div>
+  </section>
   <nav class="tabs" role="tablist" aria-label="Seções do sistema">
     ${TABS.map(([id, ic, label]) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}"><span class="ic" aria-hidden="true">${ic}</span>${label}${id === "anomalias" && openAnomalies() ? `<span class="nbadge">${openAnomalies()}</span>` : ""}</button>`).join("")}
   </nav>
@@ -316,6 +325,16 @@ function render() {
 function updateChrome() {
   const badge = $("#notif-badge");
   if (badge) { badge.textContent = unreadCount(); badge.hidden = !unreadCount(); }
+  const hudMaterials = $("#hud-kpi-materials");
+  if (hudMaterials) {
+    const capacity = Stage.rows * Stage.bays * Stage.levels;
+    const eqActive = S.equipment.filter((e) => !/inativ|manuten|parado|quebrad/.test(String(eqp.status(e)).toLowerCase())).length;
+    hudMaterials.textContent = fmtN(S.materials.length);
+    $("#hud-kpi-occupancy").innerHTML = (capacity ? Math.round(Math.min(100, S.materials.length / capacity * 100)) : 0) + "<small>%</small>";
+    $("#hud-kpi-equipment").innerHTML = fmtN(eqActive) + "<small>/" + fmtN(S.equipment.length) + "</small>";
+    $("#hud-kpi-anomalies").textContent = fmtN(openAnomalies());
+    $("#hud-kpi-anomalies-card").className = "hud-kpi " + (openAnomalies() ? "bad" : "ok");
+  }
   const pillEl = $("#sync-pill");
   if (pillEl && S.lastSync) pillEl.title = "Atualizado às " + S.lastSync.toLocaleTimeString("pt-BR");
   $$("[data-tab]").forEach((b) => {
@@ -392,14 +411,45 @@ async function openNotifications() {
 function viewSinotico(v) {
   v.innerHTML = `${pageHead("Sinótico do armazém", "Toque numa caixa para ver o material. Arraste para girar, pinçe para aproximar.")}
   <section class="card stage-card" aria-label="Visualização 3D do armazém">
-    <div class="stage-tools">
-      <div class="searchbox">
-        <label class="f" style="margin:0"><span class="hidden">Buscar material</span>
-          <input class="inp" id="stage-search" type="search" autocomplete="off" placeholder="🔎 Buscar por código, nome, lote ou endereço…" aria-label="Buscar material por código, nome, lote ou endereço">
-        </label>
-        <div id="stage-suggest"></div>
+    <div class="stage" id="stage-wrap">
+      <canvas id="stage" aria-label="Mapa 3D das prateleiras, esteiras e empilhadeira" role="img"></canvas>
+      <div class="stage-hud">
+        <span class="pill info">📦 ${S.materials.length} materiais</span>
+        <span class="pill">${S.equipment.length} equipamentos</span>
+        ${openAnomalies() ? `<span class="pill bad">🚨 ${openAnomalies()} anomalia(s) aberta(s)</span>` : `<span class="pill ok">✓ Sem anomalias abertas</span>`}
       </div>
-      <div class="row">
+      <div class="hud-panel hud-right">
+        <div class="searchbox">
+          <label class="f" style="margin:0"><span class="hidden">Buscar material</span>
+            <input class="inp" id="stage-search" type="search" autocomplete="off" placeholder="🔎 Código, nome, lote ou endereço…" aria-label="Buscar material por código, nome, lote ou endereço">
+          </label>
+          <div id="stage-suggest"></div>
+        </div>
+        <button type="button" class="alarm-btn ${openAnomalies() ? "" : "ok"}" id="hud-alarms" aria-label="Abrir anomalias e alarmes">
+          <span aria-hidden="true">🚨</span> Alarmes <span class="count">${openAnomalies()}</span>
+        </button>
+      </div>
+      <div class="hud-panel yaxis-hud" aria-label="Controle do Eixo Y">
+        <h2><span class="live" aria-hidden="true"></span>Eixo Y · Altura</h2>
+        <div class="y-presets" role="group" aria-label="Altura exibida">
+          ${[[22, "Todos"], [11, "Meio"], [4.4, "Térreo"]].map(([val, label]) => `<button type="button" data-ypreset="${val}" aria-pressed="${Math.abs(Stage.yMax - val) < 0.01}">${label}</button>`).join("")}
+        </div>
+        <input type="range" id="y-slice" min="0" max="22" step="0.5" value="${Stage.yMax}" aria-label="Altura máxima exibida em metros">
+        <output id="y-out" for="y-slice">${Stage.yMax.toFixed(1).replace(".", ",")} m</output>
+        <div class="tiny">0–22 m</div>
+      </div>
+      <div class="zoom-ctl" aria-label="Controles de zoom">
+        <button type="button" id="zoom-in" aria-label="Aproximar">+</button>
+        <button type="button" id="zoom-out" aria-label="Afastar">−</button>
+        <button type="button" id="zoom-reset" aria-label="Centralizar vista">⌂</button>
+      </div>
+      <div class="stage-legend">
+        <span class="pill"><i class="dot" style="background:#d97706"></i> Com material</span>
+        <span class="pill"><i class="dot" style="background:#526b8c"></i> Posição livre</span>
+        <span class="pill"><i class="dot" style="background:#3593f7"></i> Selecionado</span>
+      </div>
+      <div class="hud-panel view-dock">
+        <span class="glabel">Vista</span>
         <div class="seg" role="group" aria-label="Vistas">
           ${[["geral", "🏭 Geral"], ["corredor", "🚶 Corredor"], ["esteiras", "🎞️ Esteiras"], ["topo", "🗺️ Topo"]].map(([id, l]) => `<button type="button" data-view="${id}" aria-pressed="${Stage.view === id}">${l}</button>`).join("")}
         </div>
@@ -409,30 +459,7 @@ function viewSinotico(v) {
         </div>
       </div>
     </div>
-    <div class="stage" id="stage-wrap">
-      <canvas id="stage" aria-label="Mapa 3D das prateleiras, esteiras e empilhadeira" role="img"></canvas>
-      <div class="stage-hud">
-        <span class="pill info">📦 ${S.materials.length} materiais</span>
-        <span class="pill">${S.equipment.length} equipamentos</span>
-        ${openAnomalies() ? `<span class="pill bad">🚨 ${openAnomalies()} anomalia(s) aberta(s)</span>` : `<span class="pill ok">✓ Sem anomalias abertas</span>`}
-      </div>
-      <div class="zoom-ctl">
-        <button type="button" id="zoom-in" aria-label="Aproximar">+</button>
-        <button type="button" id="zoom-out" aria-label="Afastar">−</button>
-        <button type="button" id="zoom-reset" aria-label="Centralizar vista">⌂</button>
-      </div>
-      <div class="stage-legend">
-        <span class="pill"><i class="dot" style="background:#f59e0b"></i> Com material</span>
-        <span class="pill"><i class="dot" style="background:#3b4c66"></i> Posição livre</span>
-        <span class="pill"><i class="dot" style="background:#22d3ee"></i> Selecionado</span>
-      </div>
-    </div>
-    <div class="yctl">
-      <b><label for="y-slice">📐 Eixo Y</label></b>
-      <input type="range" id="y-slice" min="0" max="22" step="0.5" value="${Stage.yMax}" aria-label="Altura máxima exibida em metros">
-      <output id="y-out" for="y-slice">${Stage.yMax.toFixed(1).replace(".", ",")} m</output>
-    </div>
-    <p class="hint">Um dedo gira · dois dedos aproximam no ponto da pinça · toque duplo aproxima · roda do mouse também aproxima. O controle do Eixo Y fatia os níveis de 0 a 22 m.</p>
+    <p class="stage-note">Um dedo gira · dois dedos aproximam no ponto da pinça · toque duplo aproxima · roda do mouse também aproxima. O Eixo Y fatia os níveis de 0 a 22 m.</p>
   </section>
   <div id="stage-detail" style="margin-top:14px"></div>`;
 
@@ -449,10 +476,17 @@ function viewSinotico(v) {
   $("#zoom-out").addEventListener("click", () => Stage.zoomBy(1 / 1.3));
   $("#zoom-reset").addEventListener("click", () => Stage.goView("geral"));
   const y = $("#y-slice");
-  y.addEventListener("input", () => { Stage.yMax = Number(y.value); $("#y-out").textContent = Stage.yMax.toFixed(1).replace(".", ",") + " m"; });
+  const syncY = () => {
+    y.value = Stage.yMax;
+    $("#y-out").textContent = Stage.yMax.toFixed(1).replace(".", ",") + " m";
+    $$("[data-ypreset]").forEach((b) => b.setAttribute("aria-pressed", Math.abs(Stage.yMax - Number(b.dataset.ypreset)) < 0.01));
+  };
+  y.addEventListener("input", () => { Stage.yMax = Number(y.value); syncY(); });
+  $$("[data-ypreset]").forEach((b) => b.addEventListener("click", () => { Stage.yMax = Number(b.dataset.ypreset); syncY(); }));
+  $("#hud-alarms").addEventListener("click", () => { S.tab = "anomalias"; render(); window.scrollTo({ top: 0 }); });
   bindStageSearch();
   if (S.selectedMaterialId) showMaterialDetail(S.selectedMaterialId, false);
-  else if (!S.materials.length) $("#stage-detail").innerHTML = `<div class="empty"><div class="big">📦</div><b>Nenhum material cadastrado ainda.</b><p class="small" style="margin:6px 0 14px">Cadastre materiais na aba Gestão${isManager() ? " ou carregue os dados de demonstração" : ""} para vê-los nas prateleiras.</p>${isManager() ? `<button class="btn primary" onclick="goGestao('materiais')">Ir para Gestão</button>` : ""}</div>`;
+  else if (!S.materials.length) $("#stage-detail").innerHTML = `<div class="empty"><div class="big">📦</div><b>Nenhum material cadastrado ainda.</b><p class="small" style="margin:6px 0 14px">Cadastre materiais na aba Gestão${isManager() ? " ou carregue os dados de exemplo" : ""} para vê-los nas prateleiras.</p>${isManager() ? `<button class="btn primary" onclick="goGestao('materiais')">Ir para Gestão</button>` : ""}</div>`;
 }
 function goGestao(sec) { S.tab = "gestao"; if (sec) S.gestaoSec = sec; render(); window.scrollTo({ top: 0 }); }
 
@@ -607,15 +641,28 @@ const Stage = {
     const c = this.ctx, w = this.canvas.width / this.dpr, h = this.canvas.height / this.dpr;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, w, h);
+    const bg = c.createRadialGradient(w / 2, 0, 10, w / 2, h * 0.15, Math.max(w, h) * 0.95);
+    bg.addColorStop(0, "#101a2a"); bg.addColorStop(0.55, "#080d16"); bg.addColorStop(1, "#05080f");
+    c.fillStyle = bg; c.fillRect(0, 0, w, h);
     const halfX = this.bays * 2.75 / 2 + 3;
     /* piso */
     const floor = [[-halfX - 4, 0, -17], [halfX + 4, 0, -17], [halfX + 4, 0, 19], [-halfX - 4, 0, 19]].map(([x, y, z]) => this.project(x, y, z));
     c.beginPath(); floor.forEach((p, i) => i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)); c.closePath();
-    c.fillStyle = "#101927"; c.fill(); c.strokeStyle = "#243144"; c.stroke();
-    for (let gx = -halfX; gx <= halfX; gx += 2.75) this.line(gx, 0.01, -16, gx, 0.01, 18, "rgba(70,95,130,.16)", 1);
-    for (let gz = -14; gz <= 18; gz += 3.5) this.line(-halfX, 0.01, gz, halfX, 0.01, gz, "rgba(70,95,130,.16)", 1);
+    c.fillStyle = "#0d1624"; c.fill(); c.strokeStyle = "rgba(120,170,255,.28)"; c.lineWidth = 1.4; c.stroke();
+    for (let gx = -halfX; gx <= halfX; gx += 2.75) this.line(gx, 0.01, -16, gx, 0.01, 18, "rgba(93,150,220,.18)", 1);
+    for (let gz = -14; gz <= 18; gz += 3.5) this.line(-halfX, 0.01, gz, halfX, 0.01, gz, "rgba(93,150,220,.18)", 1);
     /* corredores sinalizados */
-    [-7, 0, 7].forEach((z) => { this.line(-halfX, 0.03, z - 1.4, halfX, 0.03, z - 1.4, "rgba(245,158,11,.35)", 2); this.line(-halfX, 0.03, z + 1.4, halfX, 0.03, z + 1.4, "rgba(245,158,11,.35)", 2); });
+    [-7, 0, 7].forEach((z) => { this.line(-halfX, 0.03, z - 1.4, halfX, 0.03, z - 1.4, "rgba(255,196,0,.42)", 2); this.line(-halfX, 0.03, z + 1.4, halfX, 0.03, z + 1.4, "rgba(255,196,0,.42)", 2); });
+    /* letreiro blueprint no piso */
+    const sign = this.project(0, 0.04, 13.2);
+    c.save();
+    c.translate(sign.x, sign.y);
+    c.transform(1, -0.18, -0.55, 0.42, 0, 0);
+    c.fillStyle = "rgba(120,180,255,.16)";
+    c.font = "900 " + Math.max(28, Math.min(74, w * 0.075)) + "px 'Segoe UI',system-ui,sans-serif";
+    c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText("ARMAZÉM", 0, 0);
+    c.restore();
 
     const faces = [];
     /* estrutura dos racks */
@@ -623,53 +670,57 @@ const Stage = {
     this.ROW_Z.forEach((z, r) => {
       for (let b = 0; b <= this.bays; b++) {
         const x = (b - this.bays / 2) * 2.75;
-        this.line(x, 0, z - 1.05, x, topY, z - 1.05, "rgba(96,125,165,.55)", 2);
-        this.line(x, 0, z + 1.05, x, topY, z + 1.05, "rgba(96,125,165,.55)", 2);
+        this.line(x, 0, z - 1.05, x, topY, z - 1.05, "rgba(126,155,190,.72)", 2.4);
+        this.line(x, 0, z + 1.05, x, topY, z + 1.05, "rgba(150,178,214,.82)", 2.4);
       }
       for (let l = 0; l <= this.levels; l++) {
         const y = 0.28 + l * 1.72;
         if (l * 4.4 > this.yMax && l > 0) continue;
-        this.line(-halfX + 1.6, y, z + 1.08, halfX - 1.6, y, z + 1.08, "rgba(245,158,11,.5)", 2.4);
-        this.line(-halfX + 1.6, y, z - 1.08, halfX - 1.6, y, z - 1.08, "rgba(245,158,11,.28)", 2);
+        this.line(-halfX + 1.6, y, z + 1.08, halfX - 1.6, y, z + 1.08, "rgba(255,176,46,.72)", 2.6);
+        this.line(-halfX + 1.6, y, z - 1.08, halfX - 1.6, y, z - 1.08, "rgba(255,176,46,.38)", 2);
       }
-      this.label("Fileira " + this.ROW_L[r], -halfX + 0.4, topY + 0.9, z, "#fbbf24", 13);
+      this.label("Fileira " + this.ROW_L[r], -halfX + 0.4, topY + 0.9, z, "#ffc65c", 13);
     });
     /* caixas */
     this.hits = [];
     const now = performance.now();
     this.slots.forEach((s) => {
       if (s.l * 4.4 >= this.yMax) return;
-      if (!s.m) { this.cuboidFaces(faces, s.x, s.y, s.z, 2.25, 1.3, 1.75, "#26344a", { alpha: 0.34, stroke: "rgba(90,115,150,.28)" }); return; }
+      if (!s.m) { this.cuboidFaces(faces, s.x, s.y, s.z, 2.25, 1.3, 1.75, "#3d5878", { alpha: 0.30, stroke: "rgba(140,175,220,.34)" }); return; }
       const st = String(mat.status(s.m)).toLowerCase();
-      let color = ["#d97706", "#b45309", "#ca8a04", "#a16207", "#c2700a"][hash(String(mat.id(s.m))) % 5];
-      if (/vencid|bloquead|danific|critic/.test(st)) color = "#b91c1c";
-      else if (/quarenten|aguard|pendente/.test(st)) color = "#7c3aed";
+      let color = ["#d97706", "#b45309", "#92400e", "#c2700a", "#a16207", "#e08a1e"][hash(String(mat.id(s.m))) % 6];
+      if (/vencid|bloquead|danific|critic/.test(st)) color = "#c81e2b";
+      else if (/quarenten|aguard|pendente/.test(st)) color = "#2563eb";
       else if (mat.qty(s.m) <= 5) color = "#ea580c";
       const selected = String(mat.id(s.m)) === String(S.selectedMaterialId);
-      if (selected) color = "#0891b2";
+      if (selected) color = "#1f6fd6";
       const pulse = selected && now < this.highlightUntil ? 1 + Math.sin(now / 130) * 0.07 : 1;
       this.cuboidFaces(faces, s.x, s.y, s.z, 2.3 * pulse, 1.38 * pulse, 1.85, color,
-        { id: String(mat.id(s.m)), stroke: selected ? "#67e8f9" : "rgba(0,0,0,.35)" });
+        { id: String(mat.id(s.m)), stroke: selected ? "#bfe0ff" : "rgba(60,32,8,.45)" });
     });
     /* esteiras numeradas */
     const beltZ = [15.2, 17.4];
     beltZ.forEach((z, i) => {
-      this.cuboidFaces(faces, 0, 0.55, z, halfX * 1.55, 0.28, 1.5, "#1e293b", { stroke: "rgba(34,211,238,.4)" });
+      this.cuboidFaces(faces, 0, 0.5, z, halfX * 1.55, 0.3, 1.55, "#162335", { stroke: "rgba(255,196,0,.75)" });
+      this.cuboidFaces(faces, 0, 0.82, z - 0.82, halfX * 1.55, 0.16, 0.14, "#eab308", { stroke: "rgba(120,80,0,.5)" });
+      this.cuboidFaces(faces, 0, 0.82, z + 0.82, halfX * 1.55, 0.16, 0.14, "#eab308", { stroke: "rgba(120,80,0,.5)" });
+      for (let rx = -halfX * 0.72; rx <= halfX * 0.72; rx += 1.35)
+        this.line(rx, 0.83, z - 0.68, rx, 0.83, z + 0.68, "rgba(160,190,225,.42)", 1.4);
       for (let k = 0; k < 5; k++) {
         const bx = (((t / 2600 + k / 5 + i * 0.37) % 1) - 0.5) * halfX * 1.45;
-        this.cuboidFaces(faces, bx, 0.86, z, 1.5, 0.95, 1.15, i ? "#0e7490" : "#b45309", { stroke: "rgba(0,0,0,.4)" });
+        this.cuboidFaces(faces, bx, 0.84, z, 1.5, 0.95, 1.15, i ? "#2563eb" : "#b45309", { stroke: "rgba(0,0,0,.4)" });
       }
     });
     /* trilho + shuttle */
-    this.line(-halfX, 0.12, -14.6, halfX, 0.12, -14.6, "rgba(167,139,250,.65)", 3);
+    this.line(-halfX, 0.12, -14.6, halfX, 0.12, -14.6, "rgba(93,176,255,.65)", 3);
     const shuttleX = Math.sin(t / 3400) * (halfX - 4);
-    this.cuboidFaces(faces, shuttleX, 0.16, -14.6, 2.6, 0.5, 1.7, "#6d28d9", { stroke: "#c4b5fd" });
+    this.cuboidFaces(faces, shuttleX, 0.16, -14.6, 2.6, 0.5, 1.7, "#1f6fd6", { stroke: "#bfe0ff" });
     this.cuboidFaces(faces, shuttleX, 0.66, -14.6, 1.7, 1.05, 1.3, "#d97706", { stroke: "rgba(0,0,0,.4)" });
     /* empilhadeira animada no corredor central */
     const fx = Math.sin(t / 5200) * (halfX - 5), dir = Math.cos(t / 5200) >= 0 ? 1 : -1;
     const lift = 0.7 + (Math.sin(t / 2600) + 1) / 2 * 2.4;
     this.cuboidFaces(faces, fx, 0.32, 0, 2.5, 0.85, 1.45, "#eab308", { stroke: "rgba(0,0,0,.45)" });
-    this.cuboidFaces(faces, fx - dir * 0.45, 1.17, 0, 1.25, 1.05, 1.25, "#334155", { stroke: "rgba(250,204,21,.65)" });
+    this.cuboidFaces(faces, fx - dir * 0.45, 1.17, 0, 1.25, 1.05, 1.25, "#243a56", { stroke: "rgba(255,196,0,.75)" });
     this.cuboidFaces(faces, fx + dir * 1.42, 0.1, -0.55, 0.16, 3.6, 0.16, "#94a3b8", {});
     this.cuboidFaces(faces, fx + dir * 1.42, 0.1, 0.55, 0.16, 3.6, 0.16, "#94a3b8", {});
     this.cuboidFaces(faces, fx + dir * 2.05, lift, 0, 1.35, 1.05, 1.25, "#b45309", { stroke: "rgba(0,0,0,.4)" });
@@ -683,10 +734,10 @@ const Stage = {
       c.globalAlpha = 1;
       if (f.id) this.hits.push(f);
     });
-    beltZ.forEach((z, i) => this.label("ESTEIRA 0" + (i + 1), -halfX * 0.78, 1.9, z, "#67e8f9", 12));
-    this.label("SHUTTLE", shuttleX, 2.35, -14.6, "#c4b5fd", 11);
+    beltZ.forEach((z, i) => this.label("ESTEIRA 0" + (i + 1), -halfX * 0.78, 1.9, z, "#ffc65c", 12));
+    this.label("SHUTTLE", shuttleX, 2.35, -14.6, "#bfe0ff", 11);
     this.label("EMPILHADEIRA", fx, 4.35, 0, "#fde047", 11);
-    if (this.yMax < 22) this.label("Corte em " + this.yMax.toFixed(1).replace(".", ",") + " m", 0, 0.35 + (this.yMax / 4.4) * 1.72 + 0.7, -14.6, "#67e8f9", 12);
+    if (this.yMax < 22) this.label("Corte em " + this.yMax.toFixed(1).replace(".", ",") + " m", 0, 0.35 + (this.yMax / 4.4) * 1.72 + 0.7, -14.6, "#7db9ff", 12);
   },
   stepAnim(t) {
     const a = this.anim, k = Math.min(1, (t - a.t0) / a.dur), e = 1 - Math.pow(1 - k, 3);
@@ -850,12 +901,12 @@ function viewKpis(v) {
   const donut = (pct) => {
     const r = 52, circ = 2 * Math.PI * r;
     return `<svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="Ocupação de ${pct}%">
-      <circle cx="66" cy="66" r="${r}" fill="none" stroke="#1c2939" stroke-width="15"/>
+      <circle cx="66" cy="66" r="${r}" fill="none" stroke="rgba(120,170,255,.18)" stroke-width="15"/>
       <circle cx="66" cy="66" r="${r}" fill="none" stroke="url(#g1)" stroke-width="15" stroke-linecap="round"
         stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - pct / 100)}" transform="rotate(-90 66 66)"/>
-      <defs><linearGradient id="g1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f59e0b"/></linearGradient></defs>
-      <text x="66" y="64" text-anchor="middle" fill="#eef3f9" font-size="27" font-weight="800">${pct}%</text>
-      <text x="66" y="85" text-anchor="middle" fill="#93a4ba" font-size="11">ocupado</text></svg>`;
+      <defs><linearGradient id="g1"><stop offset="0" stop-color="#63b3ff"/><stop offset="1" stop-color="#1f6fd6"/></linearGradient></defs>
+      <text x="66" y="64" text-anchor="middle" fill="#e8f1fc" font-size="27" font-weight="800">${pct}%</text>
+      <text x="66" y="85" text-anchor="middle" fill="#93a9c4" font-size="11">ocupado</text></svg>`;
   };
   v.innerHTML = `${pageHead("Indicadores", "Visão de gestão do armazém, atualizada automaticamente a cada 5 segundos.",
     `<button class="btn sm" onclick="refreshNow(this)">↻ Atualizar agora</button>`)}
@@ -875,8 +926,8 @@ function viewKpis(v) {
     <section class="card"><h2>Ocupação das prateleiras</h2>
       <div class="donut-wrap" style="margin-top:14px">${donut(occ)}
       <div class="legend">
-        <span><i style="background:#f59e0b"></i>Posições com material: <b>${fmtN(S.materials.length)}</b></span>
-        <span><i style="background:#26344a"></i>Posições livres: <b>${fmtN(Math.max(0, k.capacity - S.materials.length))}</b></span>
+        <span><i style="background:#d97706"></i>Posições com material: <b>${fmtN(S.materials.length)}</b></span>
+        <span><i style="background:#526b8c"></i>Posições livres: <b>${fmtN(Math.max(0, k.capacity - S.materials.length))}</b></span>
         <span class="muted small">Capacidade visual: ${Stage.rows} fileiras × ${Stage.bays} vãos × ${Stage.levels} níveis.</span>
       </div></div></section>
     <section class="card"><h2>Materiais por status</h2><div style="margin-top:8px">${bars(k.byStatus, "Nenhum material cadastrado ainda.")}</div></section>
