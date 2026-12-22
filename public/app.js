@@ -1033,11 +1033,14 @@ function openChecklistFill(id) {
   });
 }
 function openChecklistForm() {
+  const equipmentOptions = S.equipment.map((e) => `<option value="${esc(eqp.id(e))}">${esc([eqp.code(e), eqp.name(e)].filter(Boolean).join(" · "))}</option>`).join("");
   openModal(`${sheetHead("Novo checklist", "Um item de inspeção por linha.")}
   <form id="f-checklist">
     <label class="f"><span>Título</span><input class="inp" name="title" required placeholder="Ex.: Inspeção diária da empilhadeira 01"></label>
     <div class="grid2">
-      <label class="f"><span>Equipamento / área</span><input class="inp" name="equipment" placeholder="Ex.: Empilhadeira 01"></label>
+      <label class="f"><span>Equipamento</span><select class="inp" name="equipmentId" required>
+        <option value="">Selecione o equipamento</option>${equipmentOptions}
+      </select></label>
       <label class="f"><span>Prazo (opcional)</span><input class="inp" name="dueAt" type="datetime-local"></label>
     </div>
     <label class="f"><span>Itens de inspeção (um por linha)</span>
@@ -1051,7 +1054,9 @@ function openChecklistForm() {
     const items = String(fd.get("items")).split("\n").map((s) => s.trim()).filter(Boolean).map((label) => ({ label }));
     if (!items.length) { $("#check-form-err").innerHTML = `<div class="alert warn">Informe pelo menos um item.</div>`; return; }
     try {
-      await api("/api/checklists", { method: "POST", body: { title: fd.get("title").trim(), equipment: fd.get("equipment").trim(), dueAt: fd.get("dueAt") || null, items } });
+      const equipmentId = String(fd.get("equipmentId") || "").trim();
+      if (!equipmentId) { $("#check-form-err").innerHTML = `<div class="alert warn">Selecione o equipamento.</div>`; return; }
+      await api("/api/checklists", { method: "POST", body: { title: fd.get("title").trim(), equipmentId, dueAt: fd.get("dueAt") || null, items } });
       closeModal(); toast("Checklist criado."); await loadBootstrap(true); render();
     } catch (err) { $("#check-form-err").innerHTML = `<div class="alert err">${esc(err.message)}</div>`; }
   });
