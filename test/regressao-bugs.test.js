@@ -42,3 +42,18 @@ test('regressão frontend: endereço usa addressText e peso usa totalWeightKg, c
   assert.match(front, /itemId: pick\(i/);
   assert.doesNotMatch(front, /address: \(m\) => pick\(m, \["address"/);
 });
+
+test('regressão: criar checklist aceita equipment pelo nome Esteira 03 e frontend envia equipmentId', async () => {
+  const gestor = makeClient({ startAt: '2026-12-22T12:00:00Z' });
+  await registerCompany(gestor);
+  const eq = (await gestor.post('/api/equipment', { type: 'esteira', code: 'EST-03', name: 'Esteira 03' })).body.equipment;
+  const byName = await gestor.post('/api/checklists', { equipment: 'Esteira 03', title: 'Inspeção Esteira 03', items: ['Correia', 'Motor'] });
+  assert.equal(byName.status, 201);
+  assert.equal(byName.body.checklist.equipmentId, eq.id);
+  assert.equal(byName.body.checklist.equipmentName, 'Esteira 03');
+  const byCode = await gestor.post('/api/checklists', { equipment: 'EST-03', title: 'Inspeção por código', items: ['Sensor'] });
+  assert.equal(byCode.status, 201);
+  const front = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.match(front, /name="equipmentId" required/);
+  assert.match(front, /body: \{ title: fd\.get\("title"\)\.trim\(\), equipmentId,/);
+});
