@@ -64,8 +64,20 @@ const mat = {
   name: (m) => pick(m, ["name", "nome", "description", "descricao", "product", "produto"], "Sem nome"),
   lot: (m) => pick(m, ["lot", "lote", "batch"]),
   qty: (m) => num(pick(m, ["quantity", "quantidade", "qty", "stock", "estoque"], 0)),
-  weight: (m) => num(pick(m, ["weight", "peso", "weightKg", "pesoKg"], 0)),
-  address: (m) => pick(m, ["address", "endereco", "location", "localizacao", "position", "posicao", "slot"]),
+  weight: (m) => {
+    const total = pick(m, ["totalWeightKg", "totalWeight", "weight", "peso", "weightKg", "pesoKg"], "");
+    if (total !== "") return num(total);
+    const unit = num(pick(m, ["unitWeightKg", "unitWeight"], 0));
+    return unit ? Math.round(unit * num(pick(m, ["quantity", "quantidade", "qty"], 0)) * 1000) / 1000 : 0;
+  },
+  address: (m) => {
+    const text = pick(m, ["addressText", "enderecoTexto"], "");
+    if (typeof text === "string" && text) return text;
+    const a = pick(m, ["address", "endereco", "location", "localizacao", "slot"], "");
+    if (typeof a === "string") return a;
+    if (a && typeof a === "object") return [a.aisle, a.module, a.level, a.bay].filter((x) => x !== undefined && x !== null && x !== "").join("-");
+    return "";
+  },
   status: (m) => pick(m, ["status", "situacao"], "ativo"),
   expiry: (m) => pick(m, ["expiry", "expiryDate", "validade", "validUntil", "expiresAt"]),
 };
@@ -961,7 +973,7 @@ function openChecklistFill(id) {
     const missing = answers.findIndex((a) => a.ok === null);
     if (missing >= 0) { $("#check-err").innerHTML = `<div class="alert warn">Responda o item ${missing + 1} antes de enviar.</div>`; return; }
     submit.disabled = true; submit.textContent = "Enviando…";
-    const payloadItems = items.map((i, idx) => ({ id: pick(i, ["id", "_id"], idx), label: pick(i, ["label", "text", "texto", "question", "pergunta", "name", "nome"]), ok: answers[idx].ok, answer: answers[idx].ok ? "ok" : "nao_ok", note: answers[idx].note || "" }));
+    const payloadItems = items.map((i, idx) => ({ itemId: pick(i, ["id", "_id", "itemId"], idx), id: pick(i, ["id", "_id", "itemId"], idx), label: pick(i, ["label", "text", "texto", "question", "pergunta", "name", "nome"]), ok: answers[idx].ok, answer: answers[idx].ok ? "ok" : "nao_ok", note: answers[idx].note || "" }));
     try {
       await api("/api/checklists/" + encodeURIComponent(id) + "/submit", { method: "POST", body: { items: payloadItems, answers: payloadItems } });
       closeModal(); toast("Checklist enviado. Obrigado!");
@@ -1214,7 +1226,7 @@ function openMaterialForm(id) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const body = { code: fd.get("code").trim(), name: fd.get("name").trim(), lot: fd.get("lot").trim(), address: fd.get("address").trim(),
-      quantity: num(fd.get("quantity")), weight: num(fd.get("weight")), status: fd.get("status"), expiry: fd.get("expiry") || null };
+      quantity: num(fd.get("quantity")), totalWeightKg: num(fd.get("weight")), weight: num(fd.get("weight")), status: fd.get("status"), expiry: fd.get("expiry") || null };
     try {
       if (m) await api("/api/materials/" + encodeURIComponent(id), { method: "PATCH", body });
       else await api("/api/materials", { method: "POST", body });
